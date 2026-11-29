@@ -13,6 +13,7 @@ gates:
   - packages/*/src/*.lock.test.ts
   - .github/workflows/claude-code-review.yml
   - .github/workflows/hooks.yml
+  - .github/workflows/triggerlist-protect.yml
 
 items:
   - id: commonjs-entry
