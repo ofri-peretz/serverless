@@ -116,7 +116,6 @@ jobs:
             over many inline style comments. If you find no blocking issues,
             say so plainly.
 
-
   # Outsiders' fork PRs never see secrets under `pull_request`. A workflow that reads the Claude
   # token and runs on an event an outsider can start (a comment, an issue, pull_request_target)
   # would hand them our quota, so this job fails the PR that adds one. No secrets, runs always.
