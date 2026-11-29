@@ -81,3 +81,5 @@ Thumbs.db
 .vercel
 # MCP server indexes, rebuilt per session by .claude/hooks (hookset)
 .codegraph/
+
+.oxmutate/

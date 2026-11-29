@@ -44,6 +44,7 @@
     "prepare": "lefthook install || true",
     "hook:staged": "sh -c 'prettier --check --ignore-unknown \"$@\" && eslint --no-warn-ignored --max-warnings 0 \"$@\"' hook-staged",
     "hook:verify": "TURBO_SCM_BASE=origin/main turbo run typecheck test build --affected --output-logs=errors-only",
+    "hook:mutation": "sh scripts/hook-mutation.sh",
     "hook:provedone": "provedone gate --mode enforce",
     "hook:triggerlist": "triggerlist protect origin/main"
   },
@@ -90,6 +91,7 @@
     "eslint-plugin-unicorn": "^62.0.0",
     "lefthook": "^1.13.0",
     "oxlint": "^1.94.0",
+    "oxmutate": "^2.19.0",
     "prettier": "^3.10.1",
     "provedone": "^1.0.0",
     "triggerlist": "^1.0.0",
