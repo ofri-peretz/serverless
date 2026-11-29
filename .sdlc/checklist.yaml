@@ -11,7 +11,7 @@ gates:
   - lefthook.yml
   - commitlint.config.mjs
   - packages/*/src/*.lock.test.ts
-  - .github/workflows/claude-code-review.yml
+  - .coderabbit.yaml
   - .github/workflows/hooks.yml
   - .github/workflows/triggerlist-protect.yml
 
