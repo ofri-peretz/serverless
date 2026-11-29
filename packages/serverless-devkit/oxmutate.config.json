@@ -1,0 +1,12 @@
+{
+  "$comment": "Mutation testing of this package's source. `npm run hook:mutation` (scripts/hook-mutation.sh) mutates only the lines a push changed, from the pre-push hook. oxmutate runs the package's own Vitest.",
+  "mutate": [
+    "src/**/*.ts",
+    "!src/**/*.test.ts",
+    "!src/**/*.d.ts",
+    "!src/**/types.ts"
+  ],
+  "thresholds": { "high": 90, "low": 70, "break": 0 },
+  "reporters": ["clear-text"],
+  "coverageAnalysis": "perTest"
+}
