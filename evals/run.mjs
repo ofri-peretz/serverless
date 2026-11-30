@@ -24,11 +24,16 @@ export async function measure(root) {
     } catch {
       continue;
     }
-    p.name && p.main && p.exports && existsSync(join(dir, d, 'README.md'))
-      ? n++
-      : violations.push(
-          `packages/${d}: needs name, main, exports and README.md`,
-        );
+    if (
+      p.name &&
+      p.main &&
+      p.exports &&
+      existsSync(join(dir, d, 'README.md'))
+    ) {
+      n++;
+    } else {
+      violations.push(`packages/${d}: needs name, main, exports and README.md`);
+    }
   }
   return { values: { 'packages-publishable': n }, violations };
 }
@@ -49,12 +54,12 @@ const breached = bands.filter((b) =>
   b.worse === 'lower' ? values[b.id] < b.baseline : values[b.id] > b.baseline,
 );
 for (const b of bands)
-  console.log(
-    `${breached.includes(b) ? 'BREACH' : 'ok    '} ${b.id}: ${values[b.id]} (baseline ${b.baseline}, worse when ${b.worse})`,
+  process.stdout.write(
+    `${breached.includes(b) ? 'BREACH' : 'ok    '} ${b.id}: ${values[b.id]} (baseline ${b.baseline}, worse when ${b.worse})\n`,
   );
-for (const v of violations.slice(0, 20)) console.log(`FAIL   ${v}`);
+for (const v of violations.slice(0, 20)) process.stdout.write(`FAIL   ${v}\n`);
 if (violations.length > 20)
-  console.log(`FAIL   …and ${violations.length - 20} more`);
+  process.stdout.write(`FAIL   …and ${violations.length - 20} more\n`);
 if (breached.length && arg('--write-intent')) {
   const stamp = new Date().toISOString().slice(0, 10),
     b = breached[0];
