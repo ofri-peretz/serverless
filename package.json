@@ -77,7 +77,7 @@
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-browser-security": "^3.1.2",
     "eslint-plugin-conventions": "^7.1.0",
-    "eslint-plugin-import-next": "^3.0.2",
+    "eslint-plugin-import-next": "^4.2.3",
     "eslint-plugin-lambda-security": "^3.0.5",
     "eslint-plugin-maintainability": "^4.0.4",
     "eslint-plugin-modernization": "^4.0.5",
