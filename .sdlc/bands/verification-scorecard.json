@@ -1,5 +1,6 @@
 {
-  "$comment": "Bands for `replz scorecard`, read by .github/workflows/verification-scorecard.yml. Set from the first baseline on 2026-11-26 over 30 days (escape rate 0% (0 of 28), receipts 46.4%, recall unmeasured), with an allowance for the window's noise. They only tighten: lower maxEscapeRate, raise minReceipts and minRecall as the measures improve.",
+  "$comment": "Bands for `replz scorecard`, read by .github/workflows/verification-scorecard.yml. Set from the first baseline on 2026-11-26 over 30 days (escape rate 0% (0 of 28), receipts 46.4%, recall unmeasured), with an allowance for the window's noise. They only tighten: lower maxEscapeRate, raise minReceipts and minRecall as the measures improve. minPassK (pass^3 over all checks from CI re-runs, `--ci`) set on 2026-11-30 from a 30-day read of 0.984 (2 re-runs across 372 green CI runs, both in lint-pr.yml at 0.952), with an allowance for the window's noise.",
   "maxEscapeRate": 0.1,
-  "minReceipts": 0.4
+  "minReceipts": 0.4,
+  "minPassK": 0.95
 }
