@@ -46,6 +46,7 @@
     "hook:verify": "TURBO_SCM_BASE=origin/main turbo run typecheck test build --affected --output-logs=errors-only",
     "hook:mutation": "sh scripts/hook-mutation.sh",
     "hook:provedone": "provedone gate --mode enforce",
+    "hook:test-integrity": "truepass diff --base origin/main",
     "hook:triggerlist": "triggerlist protect origin/main"
   },
   "keywords": [
