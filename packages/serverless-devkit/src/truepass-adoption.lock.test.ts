@@ -4,10 +4,10 @@
  * Three pieces: the four `truepass.recommended` rules at error over every test
  * file and runner config, ESLint's suppressions file holding truepass findings
  * only (a ratchet that cannot hide another rule), and `truepass diff` as a
- * pre-push step. Each assertion below goes red if one of them is unwired.
+ * pre-push step (the hookset test-integrity station, `hook:test-integrity`). Each assertion below goes red if one of them is unwired.
  *
- * Proven by deleting the `...truepass.recommended` block, then the lefthook
- * `truepass-diff` step: each fails here.
+ * Proven by deleting the `...truepass.recommended` block, then the
+ * `hook:test-integrity` script: each fails here.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -55,9 +55,16 @@ describe('truepass is adopted', () => {
     expect(rules.filter((rule) => !rule.startsWith('truepass/'))).toEqual([]);
   });
 
-  it('pre-push runs truepass diff against origin/main', () => {
-    expect(read('lefthook.yml')).toMatch(
-      /^pre-push:\n {2}commands:\n(?: {4}.*\n)* {4}truepass-diff:\n(?: {6}.*\n)* {6}run: npx truepass diff --base origin\/main$/m,
+  it('pre-push runs truepass diff against origin/main through the hookset test-integrity station', () => {
+    const scripts = (
+      JSON.parse(read('package.json')) as { scripts: Record<string, string> }
+    ).scripts;
+    expect(scripts['hook:test-integrity']).toBe(
+      'truepass diff --base origin/main',
     );
+    expect(read('lefthook.yml')).toContain(
+      'packages/hookset/presets/lefthook/pre-push.yml',
+    );
+    expect(read('lefthook.yml')).not.toMatch(/^ {4}truepass-diff:$/m);
   });
 });
