@@ -74,6 +74,13 @@ jobs:
         with:
           node-version-file: .nvmrc
 
+      - name: Which model (review in .sdlc/model.json)
+        id: model
+        if: steps.rules.outputs.present == 'true'
+        run: |
+          model=$(jq -er .review .sdlc/model.json)
+          echo "id=$model" >> "$GITHUB_OUTPUT"
+
       # triggerlist (burgee): the reviewer reads REVIEW.md and .sdlc/checklist.yaml from the base
       # branch, the checklist items this diff fires, and its own findings from the previous round.
       #
@@ -88,7 +95,7 @@ jobs:
           claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           triggerlist: npx --yes triggerlist@0.3.0
           claude-args: |
-            --model claude-sonnet-4-6
+            --model ${{ steps.model.outputs.id }}
             --max-turns 60
           preamble: |
             Review this pull request. First read the repository's CLAUDE.md /
