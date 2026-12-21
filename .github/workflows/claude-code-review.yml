@@ -90,7 +90,7 @@ jobs:
       # realistically sees. claude-args is a command-line string, not YAML: keep comments here.
       - name: Claude Code Review
         if: steps.rules.outputs.present == 'true'
-        uses: ofri-peretz/burgee/.github/actions/triggerlist-review@f3fb61cf28247a651b12598d78ab280b096e5fb5 # burgee main after #1861
+        uses: ofri-peretz/burgee/.github/actions/triggerlist-review@9cb668d81f5299bd75a6116d45acaabc65bc0eb9 # burgee main after #1861
         with:
           claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           triggerlist: npx --yes triggerlist@0.3.0
