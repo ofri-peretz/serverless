@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run a changed plugin in a scratch service and read the synthesized template, before committing.
+description: Use before committing a plugin change: run it in a scratch service, read the synthesized template.
 ---
 
 # Verify a change by running it
