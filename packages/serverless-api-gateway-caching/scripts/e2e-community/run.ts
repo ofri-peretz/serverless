@@ -52,6 +52,18 @@ const RUN_LOG_DIR = join(__dirname, 'runs');
 
 // ─── Reuse the env loader pattern from the main e2e ───
 
+function parseEnvLine(rawLine: string): [string, string] | null {
+  const line = rawLine.trim();
+  if (!line || line.startsWith('#')) return null;
+  const eq = line.indexOf('=');
+  if (eq < 1) return null;
+  const value = line.slice(eq + 1).trim();
+  const quoted =
+    (value.startsWith('"') && value.endsWith('"')) ||
+    (value.startsWith("'") && value.endsWith("'"));
+  return [line.slice(0, eq).trim(), quoted ? value.slice(1, -1) : value];
+}
+
 function loadDotEnvLocal(): void {
   const candidates = [
     join(AGENTS_REPO_ROOT, '.env.local'),
@@ -62,20 +74,9 @@ function loadDotEnvLocal(): void {
     if (!existsSync(path)) continue;
     const content = readFileSync(path, 'utf-8');
     for (const rawLine of content.split('\n')) {
-      const line = rawLine.trim();
-      if (!line || line.startsWith('#')) continue;
-      const eq = line.indexOf('=');
-      if (eq < 1) continue;
-      const key = line.slice(0, eq).trim();
-      let value = line.slice(eq + 1).trim();
-      if (
-        (value.startsWith('"') && value.endsWith('"')) ||
-        (value.startsWith("'") && value.endsWith("'"))
-      ) {
-        value = value.slice(1, -1);
-      }
-      if (process.env[key] === undefined) {
-        process.env[key] = value;
+      const entry = parseEnvLine(rawLine);
+      if (entry && process.env[entry[0]] === undefined) {
+        process.env[entry[0]] = entry[1];
       }
     }
   }
@@ -232,10 +233,9 @@ function runQuiet(
 function runStreaming(
   cmd: string,
   args: string[],
-  cwd: string,
-  env: NodeJS.ProcessEnv = process.env,
-  timeoutMs?: number,
+  opts: { cwd: string; env?: NodeJS.ProcessEnv; timeoutMs?: number },
 ): { output: string; exitCode: number; timedOut: boolean } {
+  const { cwd, env = process.env, timeoutMs } = opts;
   const result = spawnSync(cmd, args, {
     cwd,
     env,
@@ -318,7 +318,7 @@ function deploy(wd: string, region: string): string {
   log.step(3, 8, '`sls deploy` with community plugin');
   const start = Date.now();
   const env = { ...process.env, AWS_REGION: region };
-  const r = runStreaming('npx', ['serverless', 'deploy'], wd, env);
+  const r = runStreaming('npx', ['serverless', 'deploy'], { cwd: wd, env });
   if (r.exitCode !== 0)
     throw new Error(`Community plugin deploy failed (exit ${r.exitCode})`);
   RUN_LOG.observations.deployDurationSec = Math.round(
@@ -393,7 +393,7 @@ async function waitForClusterReady(
     }
     if (status === 'NOT_AVAILABLE' || status === 'ERROR')
       throw new Error(`Cache cluster reported ${status}`);
-    await new Promise((r) => setTimeout(r, 15_000));
+    await new Promise((resolve) => setTimeout(resolve, 15_000));
   }
   throw new Error('Cache cluster did not reach AVAILABLE within 6min');
 }
@@ -405,7 +405,10 @@ interface FetchResult {
 }
 async function getEndpoint(url: string): Promise<FetchResult> {
   const start = Date.now();
-  const res = await fetch(url, { headers: { Accept: 'application/json' } });
+  const res = await fetch(url, {
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(30_000),
+  });
   const text = await res.text();
   const durationMs = Date.now() - start;
   return {
@@ -432,7 +435,7 @@ async function verifyCachingWorks(endpoint: string): Promise<void> {
   // Settle-poll same as main e2e
   let prevTimestamp: number | null = null;
   for (let attempt = 1; attempt <= 18; attempt++) {
-    await new Promise((r) => setTimeout(r, 5000));
+    await new Promise((resolve) => setTimeout(resolve, 5000));
     const r = await getEndpoint(endpoint);
     if (prevTimestamp !== null && r.generatedAt === prevTimestamp) {
       log.ok(
@@ -465,13 +468,11 @@ function measuredRemove(
   log.info('Hard timeout: 10 minutes (cost guard if cluster delete hangs)');
   const start = Date.now();
   const env = { ...process.env, AWS_REGION: region };
-  const r = runStreaming(
-    'npx',
-    ['serverless', 'remove'],
-    wd,
+  const r = runStreaming('npx', ['serverless', 'remove'], {
+    cwd: wd,
     env,
-    10 * 60 * 1000,
-  );
+    timeoutMs: 10 * 60 * 1000,
+  });
   const durationSec = Math.round((Date.now() - start) / 1000);
   RUN_LOG.observations.removeDurationSec = durationSec;
   RUN_LOG.observations.removeExitCode = r.exitCode;
@@ -493,18 +494,27 @@ function measuredRemove(
   };
 }
 
-function checkOrphans(
-  serviceName: string,
-  restApiId: string | undefined,
-  region: string,
-): void {
-  log.step(7, 8, 'Post-remove orphan check');
-  const env = { ...process.env, AWS_REGION: region };
-  const stackName = `${serviceName}-e2e`;
+type AwsEnv = NodeJS.ProcessEnv;
+type CfStatus = RunLog['observations']['cloudFormationStatusPostRemove'];
 
-  // 1) CloudFormation
-  let cfStatus: RunLog['observations']['cloudFormationStatusPostRemove'] =
-    'OTHER';
+const CF_STATUS_LOG: Record<
+  string,
+  [CfStatus, 'ok' | 'fail' | 'warn', string]
+> = {
+  DELETE_COMPLETE: ['DELETE_COMPLETE', 'ok', 'CloudFormation: DELETE_COMPLETE'],
+  DELETE_FAILED: [
+    'DELETE_FAILED',
+    'fail',
+    'CloudFormation: DELETE_FAILED — orphans likely',
+  ],
+  DELETE_IN_PROGRESS: [
+    'DELETE_IN_PROGRESS',
+    'warn',
+    'CloudFormation: DELETE_IN_PROGRESS — still tearing down',
+  ],
+};
+
+function checkStack(stackName: string, env: AwsEnv): CfStatus {
   try {
     const out = runQuiet(
       'aws',
@@ -521,108 +531,126 @@ function checkOrphans(
       env,
     ).trim();
     if (out.includes('does not exist') || out.includes('ValidationError')) {
-      cfStatus = 'NOT_FOUND';
       log.ok(`CloudFormation: stack ${stackName} does not exist`);
-    } else if (out === 'DELETE_COMPLETE') {
-      cfStatus = 'DELETE_COMPLETE';
-      log.ok('CloudFormation: DELETE_COMPLETE');
-    } else if (out === 'DELETE_FAILED') {
-      cfStatus = 'DELETE_FAILED';
-      log.fail('CloudFormation: DELETE_FAILED — orphans likely');
-    } else if (out === 'DELETE_IN_PROGRESS') {
-      cfStatus = 'DELETE_IN_PROGRESS';
-      log.warn('CloudFormation: DELETE_IN_PROGRESS — still tearing down');
-    } else {
-      cfStatus = 'OTHER';
-      log.warn(`CloudFormation status: ${out}`);
+      return 'NOT_FOUND';
     }
+    const known = CF_STATUS_LOG[out];
+    if (known) {
+      log[known[1]](known[2]);
+      return known[0];
+    }
+    log.warn(`CloudFormation status: ${out}`);
   } catch (err) {
     log.warn(
       `CloudFormation describe-stacks failed: ${(err as Error).message}`,
     );
   }
-  RUN_LOG.observations.cloudFormationStatusPostRemove = cfStatus;
+  return 'OTHER';
+}
 
-  // 2) APIGateway: stage still exists?
-  let stageExists = false;
-  let cacheClusterStatusPostRemove: string | null = null;
-  if (restApiId) {
-    try {
-      const stageOut = runQuiet(
-        'aws',
-        [
-          'apigateway',
-          'get-stage',
-          '--rest-api-id',
-          restApiId,
-          '--stage-name',
-          'e2e',
-          '--output',
-          'json',
-        ],
-        env,
-      ).trim();
-      if (
-        stageOut.includes('NotFoundException') ||
-        stageOut.includes('not found')
-      ) {
-        log.ok('APIGateway: stage e2e does not exist');
-      } else {
-        stageExists = true;
-        try {
-          const stage = JSON.parse(stageOut) as {
-            cacheClusterStatus?: string;
-            cacheClusterEnabled?: boolean;
-          };
-          cacheClusterStatusPostRemove = stage.cacheClusterStatus ?? null;
-          log.fail(
-            `APIGateway: stage STILL EXISTS (cluster status: ${cacheClusterStatusPostRemove ?? 'unknown'}) — ORPHAN CONFIRMED`,
-          );
-        } catch {
-          log.warn(
-            `APIGateway: stage might exist but couldn't parse: ${stageOut.slice(0, 100)}`,
-          );
-          stageExists = true;
-        }
-      }
-    } catch {
-      log.warn('APIGateway get-stage errored');
-    }
-  }
-  RUN_LOG.observations.apiGatewayStageExistsPostRemove = stageExists;
-  RUN_LOG.observations.cacheClusterStatusPostRemove =
-    cacheClusterStatusPostRemove;
+function isNotFound(out: string): boolean {
+  return out.includes('NotFoundException') || out.includes('not found');
+}
 
-  // 3) REST API itself
-  let restApiExists = false;
-  if (restApiId) {
-    try {
-      const apiOut = runQuiet(
-        'aws',
-        [
-          'apigateway',
-          'get-rest-api',
-          '--rest-api-id',
-          restApiId,
-          '--output',
-          'text',
-        ],
-        env,
-      ).trim();
-      if (
-        apiOut.includes('NotFoundException') ||
-        apiOut.includes('not found')
-      ) {
-        log.ok('APIGateway: REST API does not exist');
-      } else {
-        restApiExists = true;
-        log.fail('APIGateway: REST API STILL EXISTS — ORPHAN');
-      }
-    } catch (err) {
-      log.warn(`APIGateway get-rest-api errored: ${(err as Error).message}`);
-    }
+function checkStage(
+  restApiId: string,
+  env: AwsEnv,
+): { exists: boolean; clusterStatus: string | null } {
+  let stageOut: string;
+  try {
+    stageOut = runQuiet(
+      'aws',
+      [
+        'apigateway',
+        'get-stage',
+        '--rest-api-id',
+        restApiId,
+        '--stage-name',
+        'e2e',
+        '--output',
+        'json',
+      ],
+      env,
+    ).trim();
+  } catch {
+    log.warn('APIGateway get-stage errored');
+    return { exists: false, clusterStatus: null };
   }
-  RUN_LOG.observations.restApiExistsPostRemove = restApiExists;
+  if (isNotFound(stageOut)) {
+    log.ok('APIGateway: stage e2e does not exist');
+    return { exists: false, clusterStatus: null };
+  }
+  try {
+    const stage = JSON.parse(stageOut) as { cacheClusterStatus?: string };
+    const clusterStatus = stage.cacheClusterStatus ?? null;
+    log.fail(
+      `APIGateway: stage STILL EXISTS (cluster status: ${clusterStatus ?? 'unknown'}) — ORPHAN CONFIRMED`,
+    );
+    return { exists: true, clusterStatus };
+  } catch {
+    log.warn(
+      `APIGateway: stage might exist but couldn't parse: ${stageOut.slice(0, 100)}`,
+    );
+    return { exists: true, clusterStatus: null };
+  }
+}
+
+function checkRestApi(restApiId: string, env: AwsEnv): boolean {
+  try {
+    const apiOut = runQuiet(
+      'aws',
+      [
+        'apigateway',
+        'get-rest-api',
+        '--rest-api-id',
+        restApiId,
+        '--output',
+        'text',
+      ],
+      env,
+    ).trim();
+    if (isNotFound(apiOut)) {
+      log.ok('APIGateway: REST API does not exist');
+      return false;
+    }
+    log.fail('APIGateway: REST API STILL EXISTS — ORPHAN');
+    return true;
+  } catch (err) {
+    log.warn(`APIGateway get-rest-api errored: ${(err as Error).message}`);
+    return false;
+  }
+}
+
+function checkOrphans(
+  serviceName: string,
+  restApiId: string | undefined,
+  region: string,
+): void {
+  log.step(7, 8, 'Post-remove orphan check');
+  const env = { ...process.env, AWS_REGION: region };
+  const obs = RUN_LOG.observations;
+  obs.cloudFormationStatusPostRemove = checkStack(`${serviceName}-e2e`, env);
+  const stage = restApiId
+    ? checkStage(restApiId, env)
+    : { exists: false, clusterStatus: null };
+  obs.apiGatewayStageExistsPostRemove = stage.exists;
+  obs.cacheClusterStatusPostRemove = stage.clusterStatus;
+  obs.restApiExistsPostRemove = restApiId
+    ? checkRestApi(restApiId, env)
+    : false;
+}
+
+function removalFailureReasons(obs: RunLog['observations']): string[] {
+  const cf = obs.cloudFormationStatusPostRemove;
+  return [
+    obs.removeTimedOut && 'sls remove timed out (10 min)',
+    obs.removeExitCode !== 0 && `sls remove exited ${obs.removeExitCode}`,
+    cf === 'DELETE_FAILED' && 'CloudFormation DELETE_FAILED',
+    cf === 'DELETE_IN_PROGRESS' &&
+      'CloudFormation still in DELETE_IN_PROGRESS at check time',
+    obs.apiGatewayStageExistsPostRemove && 'APIGateway stage e2e still exists',
+    obs.restApiExistsPostRemove && 'REST API still exists',
+  ].filter((r): r is string => typeof r === 'string');
 }
 
 function renderVerdict(): void {
@@ -642,18 +670,7 @@ function renderVerdict(): void {
     summary = `Community plugin's sls remove was clean (${obs.removeDurationSec}s, exit 0, all resources gone). Ghost-billing claim NOT corroborated for this configuration. The structural hook gap (no before:remove:remove) does not produce orphans here.`;
     log.warn(summary);
   } else {
-    const reasons: string[] = [];
-    if (obs.removeTimedOut) reasons.push('sls remove timed out (10 min)');
-    if (obs.removeExitCode !== 0)
-      reasons.push(`sls remove exited ${obs.removeExitCode}`);
-    if (obs.cloudFormationStatusPostRemove === 'DELETE_FAILED')
-      reasons.push('CloudFormation DELETE_FAILED');
-    if (obs.cloudFormationStatusPostRemove === 'DELETE_IN_PROGRESS')
-      reasons.push('CloudFormation still in DELETE_IN_PROGRESS at check time');
-    if (obs.apiGatewayStageExistsPostRemove)
-      reasons.push('APIGateway stage e2e still exists');
-    if (obs.restApiExistsPostRemove) reasons.push('REST API still exists');
-    summary = `Ghost billing CONFIRMED for community plugin: ${reasons.join('; ')}`;
+    summary = `Ghost billing CONFIRMED for community plugin: ${removalFailureReasons(obs).join('; ')}`;
     log.fail(summary);
   }
   RUN_LOG.verdict = { cleanRemoval, ghostBillingDetected, summary };
@@ -680,8 +697,7 @@ async function main(): Promise<void> {
     measuredRemove(WORK_DIR, region);
     checkOrphans(RUN_LOG.serviceName ?? '', RUN_LOG.restApiId, region);
     renderVerdict();
-    RUN_LOG.status =
-      RUN_LOG.verdict?.cleanRemoval === false ? 'passed' : 'passed';
+    RUN_LOG.status = 'passed';
   } catch (err) {
     log.fail(`E2E failed: ${(err as Error).message}`);
     RUN_LOG.status = 'failed';
@@ -698,13 +714,11 @@ async function main(): Promise<void> {
       );
       try {
         const env = { ...process.env, AWS_REGION: RUN_LOG.region };
-        runStreaming(
-          'npx',
-          ['serverless', 'remove'],
-          WORK_DIR,
+        runStreaming('npx', ['serverless', 'remove'], {
+          cwd: WORK_DIR,
           env,
-          10 * 60 * 1000,
-        );
+          timeoutMs: 10 * 60 * 1000,
+        });
       } catch (rmErr) {
         log.fail(`emergency remove failed: ${(rmErr as Error).message}`);
       }
