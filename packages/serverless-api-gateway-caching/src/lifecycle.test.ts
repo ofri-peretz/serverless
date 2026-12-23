@@ -377,7 +377,9 @@ describe('lifecycle hooks', () => {
       ]);
       expect(awsCalls.some((c) => c.method === 'updateStage')).toBe(false);
       expect(
-        logCalls.some((m) => m.includes('Unable to determine REST API ID')),
+        logCalls.some((m) =>
+          m.includes('Set custom.interlaceCaching.restApiId'),
+        ),
       ).toBe(true);
     });
 

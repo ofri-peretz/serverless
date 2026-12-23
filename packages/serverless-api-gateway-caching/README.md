@@ -192,6 +192,10 @@ custom:
     basePath: /animals # optional path prefix
 ```
 
+`provider.apiGateway.restApiId` works in place of `restApiId` when it is a plain ID. If it is a CloudFormation intrinsic such as `Fn::ImportValue`, also set `restApiId` as above: the plugin needs the real ID after deploy.
+
+Always set `sharedApiGateway: true` in a service that does not own the gateway. Without it, a deploy changes the cache settings of the whole stage, including other services' endpoints.
+
 With `sharedApiGateway: true`, `sls remove` and `sls caching disable` leave the shared stage alone. To turn off the cache cluster, run `sls caching disable` from the service that owns the gateway.
 
 ## Additional Endpoints (CloudFormation-Defined)

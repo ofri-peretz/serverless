@@ -316,7 +316,8 @@ class InterlaceCachingPlugin implements ServerlessPlugin {
     const restApiId = await this.getRestApiId();
     if (!restApiId) {
       this.log(
-        'Unable to determine REST API ID. Skipping cache configuration.',
+        'Unable to determine REST API ID. Skipping cache configuration. ' +
+          'Set custom.interlaceCaching.restApiId to the ID to apply it.',
       );
       return;
     }
