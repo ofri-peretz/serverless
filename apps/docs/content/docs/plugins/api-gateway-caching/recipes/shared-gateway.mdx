@@ -48,6 +48,7 @@ When `sharedApiGateway` is `true`, the plugin:
 1. **Skips** stage-level operations (cache cluster enable/disable, cluster size)
 2. **Still applies** per-endpoint settings (TTL, encryption, invalidation, cache keys)
 3. Uses the provided `restApiId` to find the correct API Gateway
+4. **Leaves the shared stage alone** on `sls remove` and `sls caching disable`. To turn off the cache cluster, run `sls caching disable` from the service that owns the gateway
 
 ## Cross-stack references
 
@@ -79,7 +80,7 @@ When the shared gateway has a default base path that is not part of your endpoin
 custom:
   interlaceCaching:
     sharedApiGateway: true
-    basePath: /animals  # prepended to all endpoint paths
+    basePath: /animals # prepended to all endpoint paths
 ```
 
 Your endpoint `/cats` becomes `/animals/cats` when looking up the API Gateway resource.
