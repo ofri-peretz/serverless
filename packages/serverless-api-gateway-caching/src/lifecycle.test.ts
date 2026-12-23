@@ -22,7 +22,7 @@ interface MakeServerlessOptions {
     { Type: string; Properties?: Record<string, unknown> }
   >;
   schemaHandler?: boolean;
-  apiGatewayConfig?: { restApiId?: string };
+  apiGatewayConfig?: { restApiId?: string | Record<string, unknown> };
   stackName?: string;
   /** Override what AWS API responses to return per (service, method) */
   awsResponses?: Record<string, unknown>;
@@ -93,6 +93,51 @@ function makeServerless(opts: MakeServerlessOptions = {}): {
   } as unknown as ServerlessInstance;
   return { sls, awsCalls, logCalls };
 }
+
+// A real secondary service: Serverless creates no RestApi resource when
+// `provider.apiGateway.restApiId` points at an existing gateway.
+const secondaryService = (
+  opts: Pick<MakeServerlessOptions, 'custom' | 'apiGatewayConfig'>,
+) => {
+  const cfTemplateResources = {
+    ApiGatewayMethodItemsIdVarGet: {
+      Type: 'AWS::ApiGateway::Method',
+      Properties: {} as { Integration?: { CacheKeyParameters?: string[] } },
+    },
+  };
+  const made = makeServerless({
+    ...opts,
+    functions: {
+      getItem: {
+        handler: 'src/handler.get',
+        events: [
+          {
+            http: {
+              path: '/items/{id}',
+              method: 'get',
+              caching: {
+                enabled: true,
+                cacheKeyParameters: [{ name: 'request.path.id' }],
+              },
+            },
+          },
+        ],
+      },
+    },
+    cfTemplateResources,
+  });
+  return {
+    ...made,
+    method: cfTemplateResources.ApiGatewayMethodItemsIdVarGet,
+  };
+};
+
+const deploy = async (sls: ServerlessInstance) => {
+  const plugin = new InterlaceCachingPlugin(sls, {});
+  await plugin.hooks['before:package:initialize']();
+  await plugin.hooks['before:package:finalize']();
+  await plugin.hooks['after:deploy:deploy']();
+};
 
 describe('lifecycle hooks', () => {
   describe('before:package:initialize', () => {
@@ -262,41 +307,80 @@ describe('lifecycle hooks', () => {
       ).toBe(true);
     });
 
-    it('logs shared API Gateway summary when sharedApiGateway is true', async () => {
-      const cfTemplateResources = {
-        ApiGatewayRestApi: { Type: 'AWS::ApiGateway::RestApi' },
-      };
-      const { sls, logCalls } = makeServerless({
-        custom: {
-          interlaceCaching: {
-            enabled: true,
-            restApiId: 'api-explicit',
-            sharedApiGateway: true,
+    it.each([
+      {
+        source: 'custom.interlaceCaching.restApiId',
+        restApiId: 'api-shared',
+        apiGatewayConfig: undefined,
+      },
+      {
+        source: 'provider.apiGateway.restApiId',
+        restApiId: undefined,
+        apiGatewayConfig: { restApiId: 'api-shared' },
+      },
+    ])(
+      'configures only its own endpoints on a shared gateway set by $source',
+      async ({ restApiId, apiGatewayConfig }) => {
+        const { sls, awsCalls, logCalls, method } = secondaryService({
+          custom: {
+            interlaceCaching: {
+              enabled: true,
+              sharedApiGateway: true,
+              restApiId,
+            },
           },
-        },
-        functions: {
-          listItems: {
-            handler: 'src/handler.list',
-            events: [
-              {
-                http: {
-                  path: '/items',
-                  method: 'get',
-                  caching: { enabled: true },
-                },
+          apiGatewayConfig,
+        });
+        await deploy(sls);
+
+        expect(method.Properties.Integration?.CacheKeyParameters).toEqual([
+          'method.request.path.id',
+        ]);
+        expect(
+          sls.service.provider.compiledCloudFormationTemplate.Outputs,
+        ).toEqual({});
+
+        const updates = awsCalls
+          .filter((c) => c.method === 'updateStage')
+          .map(
+            (c) =>
+              c.params as {
+                restApiId: string;
+                patchOperations: Array<{ path: string; value: string }>;
               },
-            ],
-          },
-        },
-        cfTemplateResources,
+          );
+        expect(updates.map((u) => u.restApiId)).toEqual(['api-shared']);
+        const ops = updates.flatMap((u) => u.patchOperations);
+        expect(ops).toContainEqual({
+          op: 'replace',
+          path: '/~1items~1{id}/GET/caching/enabled',
+          value: 'true',
+        });
+        expect(
+          ops.filter((o) => !o.path.startsWith('/~1items~1{id}/GET/')),
+        ).toEqual([]);
+        expect(
+          logCalls.some((m) => m.includes('Shared API Gateway mode')),
+        ).toBe(true);
+      },
+    );
+
+    it('adds cache keys but skips the stage update when provider restApiId is a CloudFormation intrinsic', async () => {
+      const { sls, awsCalls, logCalls, method } = secondaryService({
+        custom: { interlaceCaching: { enabled: true, sharedApiGateway: true } },
+        apiGatewayConfig: { restApiId: { 'Fn::ImportValue': 'shared-api' } },
       });
-      const plugin = new InterlaceCachingPlugin(sls, {});
-      await plugin.hooks['before:package:initialize']();
-      await plugin.hooks['before:package:finalize']();
-      await plugin.hooks['after:deploy:deploy']();
-      expect(logCalls.some((m) => m.includes('Shared API Gateway mode'))).toBe(
-        true,
-      );
+      await deploy(sls);
+
+      expect(method.Properties.Integration?.CacheKeyParameters).toEqual([
+        'method.request.path.id',
+      ]);
+      expect(awsCalls.some((c) => c.method === 'updateStage')).toBe(false);
+      expect(
+        logCalls.some((m) =>
+          m.includes('Set custom.interlaceCaching.restApiId'),
+        ),
+      ).toBe(true);
     });
 
     it('logs "Cache disabled" when cachingEnabled is false', async () => {

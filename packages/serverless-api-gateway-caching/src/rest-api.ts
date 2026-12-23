@@ -20,13 +20,16 @@ export async function resolveRestApiId(
   provider: AwsProvider,
   stackName: string,
   configRestApiId?: string,
-  providerRestApiId?: string,
+  providerRestApiId?: string | Record<string, unknown>,
 ): Promise<string | undefined> {
   // 1. Explicit config
   if (configRestApiId) return configRestApiId;
 
-  // 2. Provider config (shared API Gateway)
-  if (providerRestApiId) return providerRestApiId;
+  // 2. Provider config (shared API Gateway). Serverless also accepts an intrinsic
+  // such as `Fn::ImportValue` here; only CloudFormation can resolve that to an ID.
+  if (typeof providerRestApiId === 'string' && providerRestApiId) {
+    return providerRestApiId;
+  }
 
   // 3. Stack resource
   const resourceId = await findStackResource(

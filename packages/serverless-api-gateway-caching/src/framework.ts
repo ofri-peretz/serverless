@@ -75,7 +75,8 @@ export interface ServerlessInstance {
       region?: string;
       stackName?: string;
       apiGateway?: {
-        restApiId?: string;
+        /** An ID, or a CloudFormation intrinsic such as `Fn::ImportValue`. */
+        restApiId?: string | Record<string, unknown>;
         [key: string]: unknown;
       };
       compiledCloudFormationTemplate: CompiledCloudFormationTemplate;
