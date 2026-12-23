@@ -240,8 +240,9 @@ class InterlaceCachingPlugin implements ServerlessPlugin {
    * it's written to disk. This is the last chance to mutate the template.
    *
    * This hook:
-   * 1. Checks if a REST API resource exists in the template
-   * 2. Adds a CF Output for the REST API ID (split-stack compatibility)
+   * 1. Checks if a REST API is configured by ID or exists in the template
+   * 2. Adds a CF Output for the REST API ID (split-stack compatibility),
+   *    unless the ID is configured: the template may have no REST API to `Ref`
    * 3. Injects `CacheKeyParameters`, `CacheNamespace`, and
    *    `Integration.RequestParameters` into `AWS::ApiGateway::Method` resources
    *
@@ -258,13 +259,17 @@ class InterlaceCachingPlugin implements ServerlessPlugin {
       this.serverless.service.provider.compiledCloudFormationTemplate;
     this.hasRestApi = restApiExistsInTemplate(template);
 
-    if (!this.hasRestApi) {
+    const restApiConfigured = this.isRestApiConfigured();
+
+    if (!this.hasRestApi && !restApiConfigured) {
       this.log('No REST API found. Caching settings will not be applied.');
       return;
     }
 
     // Add REST API ID to outputs for split-stack compatibility
-    addRestApiIdOutput(template);
+    if (!restApiConfigured) {
+      addRestApiIdOutput(template);
+    }
 
     // Add cache key parameters to CF template
     if (this.settings.cachingEnabled) {
@@ -298,7 +303,7 @@ class InterlaceCachingPlugin implements ServerlessPlugin {
       this.settings = resolveSettings(this.serverless);
     }
 
-    if (!this.hasRestApi) {
+    if (!this.hasRestApi && !this.isRestApiConfigured()) {
       this.log('No REST API found. Skipping cache configuration.');
       return;
     }
@@ -609,6 +614,14 @@ class InterlaceCachingPlugin implements ServerlessPlugin {
   // -----------------------------------------------------------------------
   // Helpers
   // -----------------------------------------------------------------------
+
+  /** Whether the config points at an existing REST API, such as a shared gateway. */
+  private isRestApiConfigured(): boolean {
+    return (
+      Boolean(this.settings?.restApiId) ||
+      Boolean(this.serverless.service.provider.apiGateway?.restApiId)
+    );
+  }
 
   /**
    * Resolve the REST API ID for the current deployment.
