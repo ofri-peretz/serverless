@@ -13,7 +13,7 @@ CFN can update cache settings, but invalidating cached responses requires a `flu
 
 ## Does `sls caching disable` actually delete the cluster?
 
-No. It disables the cluster and zero-bills it (cluster size remains in your config; only the active flag changes). To delete the cluster fully, run `sls remove` or set `enabled: false` and re-deploy.
+No. It disables the cluster and zero-bills it (cluster size remains in your config; only the active flag changes). To delete the cluster fully, run `sls remove` or set `enabled: false` and re-deploy. With `sharedApiGateway: true`, do this from the service that owns the gateway.
 
 ## Can I use this plugin with HTTP API (v2) instead of REST API (v1)?
 

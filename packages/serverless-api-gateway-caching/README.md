@@ -192,6 +192,8 @@ custom:
     basePath: /animals # optional path prefix
 ```
 
+With `sharedApiGateway: true`, `sls remove` and `sls caching disable` leave the shared stage alone. To turn off the cache cluster, run `sls caching disable` from the service that owns the gateway.
+
 ## Additional Endpoints (CloudFormation-Defined)
 
 For endpoints defined directly in CloudFormation (not as Lambda functions), such as HTTP proxies or DynamoDB service proxies:
@@ -328,7 +330,7 @@ When you remove a caching plugin and redeploy:
 
 The `sls caching disable` command solves this by calling `UpdateStage` to set `cacheClusterEnabled=false` before you remove the plugin.
 
-> **Note:** If you use `sls remove` (full stack deletion), the cleanup happens automatically via our `before:remove:remove` hook. The manual disable step is only needed when removing the **plugin** while keeping the service.
+> **Note:** If you use `sls remove` (full stack deletion), the cleanup happens automatically via our `before:remove:remove` hook. The manual disable step is only needed when removing the **plugin** while keeping the service. With `sharedApiGateway: true`, both `sls remove` and `sls caching disable` leave the cache cluster running. Run `sls caching disable` from the service that owns the gateway.
 
 ## Migrating from serverless-api-gateway-caching
 

@@ -396,6 +396,24 @@ describe('lifecycle hooks', () => {
       );
     });
 
+    it('leaves the stage alone when sharedApiGateway is true', async () => {
+      const { sls, awsCalls, logCalls } = makeServerless({
+        custom: {
+          interlaceCaching: {
+            enabled: true,
+            sharedApiGateway: true,
+            restApiId: 'api-shared',
+          },
+        },
+      });
+      const plugin = new InterlaceCachingPlugin(sls, {});
+      await plugin.hooks['before:remove:remove']();
+      expect(awsCalls.some((c) => c.method === 'updateStage')).toBe(false);
+      expect(
+        logCalls.some((m) => m.includes('shared stage was left alone')),
+      ).toBe(true);
+    });
+
     it('does not block stack removal when cleanup fails', async () => {
       const { sls, logCalls } = makeServerless({
         custom: {
@@ -536,6 +554,27 @@ describe('CLI commands', () => {
           m.includes('Remove "@interlace/serverless-api-gateway-caching"'),
         ),
       ).toBe(true);
+    });
+
+    it('leaves the stage alone when sharedApiGateway is true', async () => {
+      const { sls, awsCalls, logCalls } = makeServerless({
+        custom: {
+          interlaceCaching: {
+            enabled: true,
+            sharedApiGateway: true,
+            restApiId: 'api-shared',
+          },
+        },
+      });
+      const plugin = new InterlaceCachingPlugin(sls, {});
+      await plugin.hooks['caching:disable:disable']();
+      expect(awsCalls.some((c) => c.method === 'updateStage')).toBe(false);
+      expect(
+        logCalls.some((m) => m.includes('shared stage was left alone')),
+      ).toBe(true);
+      expect(
+        logCalls.some((m) => m.includes('Cache cluster disabled successfully')),
+      ).toBe(false);
     });
 
     it('reports and continues when the disable call fails', async () => {

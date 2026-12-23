@@ -53,6 +53,10 @@ import {
   getStageState,
 } from './stage-cache.js';
 
+/** Logged when cleanup is skipped: another service owns the stage. */
+const SHARED_STAGE_SKIPPED =
+  'Shared API Gateway mode — the shared stage was left alone. No cache settings were changed.';
+
 /**
  * API Gateway Caching Plugin for the Serverless Framework.
  *
@@ -74,7 +78,7 @@ import {
  * | `before:package:initialize` | Before CF template generation | Resolves caching settings from YAML config |
  * | `before:package:finalize` | After CF template is compiled | Injects cache key parameters into CF resources |
  * | `after:deploy:deploy` | After CloudFormation stack update completes | Applies API Gateway stage cache settings via UpdateStage API |
- * | `before:remove:remove` | Before stack deletion | Disables cache cluster to prevent ghost billing |
+ * | `before:remove:remove` | Before stack deletion | Disables cache cluster to prevent ghost billing (skipped with `sharedApiGateway`) |
  *
  * ## Custom Commands
  *
@@ -379,6 +383,10 @@ class InterlaceCachingPlugin implements ServerlessPlugin {
       if (!this.settings) {
         this.settings = resolveSettings(this.serverless);
       }
+      if (this.settings.sharedApiGateway) {
+        this.log(SHARED_STAGE_SKIPPED);
+        return;
+      }
       const restApiId = await this.getRestApiId();
       if (!restApiId) {
         this.log('No REST API found. No cache cleanup needed.');
@@ -479,6 +487,13 @@ class InterlaceCachingPlugin implements ServerlessPlugin {
   private async onCachingDisable(): Promise<void> {
     if (!this.settings) {
       this.settings = resolveSettings(this.serverless);
+    }
+    if (this.settings.sharedApiGateway) {
+      this.log(SHARED_STAGE_SKIPPED);
+      this.log(
+        'To turn off the cache cluster, run "sls caching disable" from the service that owns the API Gateway.',
+      );
+      return;
     }
     const restApiId = await this.getRestApiId();
     if (!restApiId) {
