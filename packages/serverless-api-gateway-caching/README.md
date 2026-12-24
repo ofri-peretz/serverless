@@ -64,7 +64,7 @@ custom:
   interlaceCaching:
     enabled: true
     clusterSize: '0.5' # GB — valid: 0.5, 1.6, 6.1, 13.5, 28.4, 58.2, 118, 237
-    ttlInSeconds: 300 # 0–3600 (default: 300)
+    ttlInSeconds: 300 # 0–3600 (default: 3600)
     dataEncrypted: false # encrypt cached data at rest
     flushOnDeploy: false # flush cache after every deploy
 
@@ -409,7 +409,7 @@ sls caching status    # verify cache is active
 | --------------------------------------------- | --------- | ------- | --------------------------------------------------------------------------- |
 | `enabled`                                     | `boolean` | `false` | Enable the cache cluster                                                    |
 | `clusterSize`                                 | `string`  | `'0.5'` | Cache size in GB: `0.5`, `1.6`, `6.1`, `13.5`, `28.4`, `58.2`, `118`, `237` |
-| `ttlInSeconds`                                | `number`  | `300`   | Default TTL (0–3600)                                                        |
+| `ttlInSeconds`                                | `number`  | `3600`  | Default TTL (0–3600)                                                        |
 | `dataEncrypted`                               | `boolean` | `false` | Encrypt cached data at rest                                                 |
 | `flushOnDeploy`                               | `boolean` | `false` | Flush cache after every deploy                                              |
 | `sharedApiGateway`                            | `boolean` | `false` | Skip stage-level cluster changes                                            |

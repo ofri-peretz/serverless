@@ -238,7 +238,6 @@ The strict statement validator (`sls iam validate`) catches what the community p
 
 - [Migration guide (community → @interlace)](./docs/MIGRATION.md)
 - [Source-backed comparison](../../docs/community-plugin-comparison.md)
-- [Architecture](./docs/ARCHITECTURE.md)
 
 ## License
 

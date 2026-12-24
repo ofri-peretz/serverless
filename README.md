@@ -27,11 +27,11 @@ Published plugins live under the `@interlace` scope on npm.
 
 ```bash
 # Install a plugin
-npm install @interlace/serverless-plugin-openapi --save-dev
+npm install @interlace/serverless-api-gateway-caching --save-dev
 
 # Add to serverless.yml
 # plugins:
-#   - @interlace/serverless-plugin-openapi
+#   - @interlace/serverless-api-gateway-caching
 ```
 
 ## Monorepo Structure
