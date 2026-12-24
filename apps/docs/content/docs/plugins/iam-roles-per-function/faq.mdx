@@ -17,7 +17,7 @@ No. HTTP events don't need extra IAM. Auto-permissions only kick in for event so
 
 ## What if my function has `role: arn:…` (a pre-existing role)?
 
-The plugin throws an error if both `role` and `iamRoleStatements` are set on the same function. They're mutually exclusive. Pick one — typically `iamRoleStatements`, unless you have a reason the function needs an externally-managed role.
+The plugin throws an error if `role` is set on the same function as `iamRoleStatements` or `iamRoleStatementsTemplate`. They're mutually exclusive. Pick one — typically `iamRoleStatements`, unless you have a reason the function needs an externally-managed role.
 
 ## Will the role logical ID stay stable across migration?
 

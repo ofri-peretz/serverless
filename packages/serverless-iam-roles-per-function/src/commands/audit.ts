@@ -1,5 +1,6 @@
 import type { ServerlessInstance } from '../framework.js';
 import type { ValidationFinding } from '../types.js';
+import { ownRoleKey } from '../settings.js';
 
 /**
  * Audit functions WITHOUT per-function IAM roles. Surfaces a list so security
@@ -30,14 +31,14 @@ export function runAudit(
   const withRoles: string[] = [];
   for (const name of allFunctions) {
     const fn = serverless.service.getFunction(name);
-    if (fn.iamRoleStatements) {
+    if (ownRoleKey(fn)) {
       withRoles.push(name);
     } else {
       withoutRoles.push(name);
       findings.push({
         functionName: name,
         severity: options.strict ? 'error' : 'warning',
-        message: `Function "${name}" has no per-function iamRoleStatements; falls back to the broad global role.`,
+        message: `Function "${name}" has no iamRoleStatements or iamRoleStatementsTemplate; falls back to the broad global role.`,
         field: 'iamRoleStatements',
       });
     }
@@ -50,12 +51,13 @@ export function runAudit(
   if (withoutRoles.length > 0) {
     lines.push('');
     lines.push('Functions falling back to the global role:');
+    const mark = options.strict ? '✗' : '⚠';
     for (const name of withoutRoles) {
-      lines.push(`  ${options.strict ? '✗' : '⚠'} ${name}`);
+      lines.push(`  ${mark} ${name}`);
     }
     lines.push('');
     lines.push(
-      'To enforce least-privilege per function, add iamRoleStatements to each.',
+      'To enforce least-privilege per function, add iamRoleStatements or iamRoleStatementsTemplate to each.',
     );
     if (!options.strict) {
       lines.push(

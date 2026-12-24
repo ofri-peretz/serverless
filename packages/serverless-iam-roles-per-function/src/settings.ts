@@ -1,4 +1,8 @@
-import type { ServerlessInstance, IamStatement } from './framework.js';
+import type {
+  IamStatement,
+  ServerlessFunctionConfig,
+  ServerlessInstance,
+} from './framework.js';
 import type { InterlaceIamConfig, ResolvedSettings } from './types.js';
 
 /**
@@ -27,6 +31,18 @@ export function resolveSettings(
       statementTemplates: config.statementTemplates ?? {},
     },
   };
+}
+
+/**
+ * The key that gives a function its own role, or undefined when it stays on
+ * the global role. Every place that asks "own role or global?" asks here.
+ */
+export function ownRoleKey(
+  fn: ServerlessFunctionConfig,
+): 'iamRoleStatements' | 'iamRoleStatementsTemplate' | undefined {
+  if (fn.iamRoleStatements) return 'iamRoleStatements';
+  if (fn.iamRoleStatementsTemplate) return 'iamRoleStatementsTemplate';
+  return undefined;
 }
 
 /**
