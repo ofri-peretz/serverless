@@ -83,7 +83,10 @@ The migration is fully reversible. To go back:
 +  - serverless-iam-roles-per-function
 ```
 
-<InstallSnippet pkg="@interlace/serverless-iam-roles-per-function" command="uninstall" />
+<InstallSnippet
+  pkg="@interlace/serverless-iam-roles-per-function"
+  command="uninstall"
+/>
 
 <InstallSnippet pkg="serverless-iam-roles-per-function" dev />
 
@@ -104,7 +107,7 @@ A: Both. `defaultInherit` covers both shapes.
 A: No. HTTP events don't need extra IAM. Auto-permissions only kick in for event sources where Lambda needs to _pull_ data (SQS, streams) or _push_ to AWS (DLQ, EventBridge, S3 events).
 
 **Q: What if my function has `role: arn:…` (a pre-existing role)?**
-A: The plugin throws an error if both `role` and `iamRoleStatements` are set on the same function. They're mutually exclusive.
+A: The plugin throws an error if `role` is set on the same function as `iamRoleStatements` or `iamRoleStatementsTemplate`. They're mutually exclusive.
 
 **Q: Will the role logical ID stay stable across the migration?**
 A: Yes. CloudFormation will not recreate the role.

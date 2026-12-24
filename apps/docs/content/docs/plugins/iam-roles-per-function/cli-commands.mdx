@@ -34,16 +34,16 @@ Lists functions falling back to the broad global role. Use `--strict` in CI to f
 
 ### Options
 
-| Option     | Type      | Default | Description                                                       |
-| ---------- | --------- | ------- | ----------------------------------------------------------------- |
-| `--strict` | `boolean` | `false` | Exit non-zero when any function has no `iamRoleStatements` block. |
+| Option     | Type      | Default | Description                                                                                      |
+| ---------- | --------- | ------- | ------------------------------------------------------------------------------------------------ |
+| `--strict` | `boolean` | `false` | Exit non-zero when any function has neither `iamRoleStatements` nor `iamRoleStatementsTemplate`. |
 
 ### Exit codes
 
-| Code | Meaning                                                           |
-| ---- | ----------------------------------------------------------------- |
-| `0`  | Audit ran (with or without findings, unless `--strict` is set)    |
-| `1`  | `--strict` mode: at least one function has no `iamRoleStatements` |
+| Code | Meaning                                                                                                |
+| ---- | ------------------------------------------------------------------------------------------------------ |
+| `0`  | Audit ran (with or without findings, unless `--strict` is set)                                         |
+| `1`  | `--strict` mode: at least one function has neither `iamRoleStatements` nor `iamRoleStatementsTemplate` |
 
 ## `sls iam validate`
 

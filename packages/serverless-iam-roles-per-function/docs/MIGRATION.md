@@ -84,7 +84,7 @@ functions:
 ```yaml
 custom:
   interlaceIamRolesPerFunction:
-    suppressGlobalRole: true # safe only when EVERY function has iamRoleStatements
+    suppressGlobalRole: true # safe only when EVERY function has iamRoleStatements or a template
 ```
 
 If you flip this, also flip `requirePerFunctionRoles: true` so the deploy fails fast if a new function is added without statements.
@@ -173,7 +173,7 @@ A: Both. The settings resolver (`src/settings.ts`) reads from either; `defaultIn
 A: No, HTTP events don't need extra IAM. The function just runs the handler. The plugin only auto-grants for event sources where Lambda needs to _pull_ data (SQS, streams) or where Lambda needs to _push_ to AWS (DLQ `onError`, EventBridge `PutEvents`, S3 `GetObject`).
 
 **Q: What if my function has `role: arn:…` (a pre-existing role)?**
-A: The plugin throws an error if both `role` and `iamRoleStatements` are set on the same function. They're mutually exclusive. Pick one.
+A: The plugin throws an error if `role` is set on the same function as `iamRoleStatements` or `iamRoleStatementsTemplate`. They're mutually exclusive. Pick one.
 
 **Q: Will the role logical ID stay stable across the migration?**
 A: Yes. Both plugins use `<NormalizedFunctionName>IamRoleLambdaExecution`. CloudFormation will not recreate the role.
