@@ -1,14 +1,12 @@
-# Weekly dependency fix, dry run only: it prints the PR it would open and opens nothing.
+# Weekly dependency fix: opens or updates one PR with tested upgrades. Nothing merges it automatically.
 name: ringosec fix
 on:
   schedule:
-    - cron: '23 9 * * *'
+    - cron: '23 9 * * 1'
   workflow_dispatch:
 permissions: { contents: read }
 jobs:
   fix:
-    # The called workflow declares these; with `dry-run: true` it writes nothing.
+    # The called workflow declares these: it pushes the ringosec/fix branch and opens the PR.
     permissions: { contents: write, pull-requests: write }
     uses: ringosec/scan/.github/workflows/fix.yml@5b40b5de7db7d4a64437c12a99470bd6e461a5fa
-    with:
-      dry-run: true
