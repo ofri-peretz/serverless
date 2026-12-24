@@ -9,6 +9,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import InterlaceIamRolesPlugin from './index.js';
 import { applyPerFunctionRoles } from './role-builder.js';
 import type {
   AwsProvider,
@@ -265,5 +266,104 @@ describe('role-builder — Bug 2 (Policies array leak)', () => {
     expect(policies).toHaveLength(1);
     const firstPolicy = policies?.[0] as { PolicyName?: string } | undefined;
     expect(firstPolicy?.PolicyName).toBe('iam-roles-per-function-inline');
+  });
+});
+
+describe('a function with only iamRoleStatementsTemplate', () => {
+  const read = [
+    { Effect: 'Allow' as const, Action: ['dynamodb:GetItem'], Resource: '*' },
+  ];
+
+  function setup(
+    functions: Record<string, ServerlessFunctionConfig>,
+    config: Record<string, unknown> = {},
+    options: Record<string, unknown> = {},
+  ) {
+    const { serverless, template } = makeServerless({ functions });
+    serverless.service.custom = {
+      interlaceIamRolesPerFunction: {
+        statementTemplates: { read },
+        ...config,
+      },
+    };
+    const log: string[] = [];
+    serverless.cli.log = (message: string) => {
+      log.push(message);
+    };
+    const { hooks } = new InterlaceIamRolesPlugin(serverless, options);
+    const run = (hook: string) => (hooks[hook] as () => void)();
+    return { run, template, log: () => log.join('\n') };
+  }
+
+  const templateOnly = { handler: 'h.f', iamRoleStatementsTemplate: 'read' };
+
+  it('gets its own role with the template statements', () => {
+    const { run, template } = setup({ f: templateOnly });
+    run('before:package:finalize');
+
+    const role = template.Resources.FIamRoleLambdaExecution
+      ?.Properties as IamRoleProperties;
+    expect(role.Policies?.[0]?.PolicyDocument.Statement).toContainEqual(
+      read[0],
+    );
+    expect(template.Resources.FLambdaFunction?.Properties?.Role).toEqual({
+      'Fn::GetAtt': ['FIamRoleLambdaExecution', 'Arn'],
+    });
+  });
+
+  it('fails packaging when the template name is unknown', () => {
+    const { run } = setup({
+      f: { handler: 'h.f', iamRoleStatementsTemplate: 'raed' },
+    });
+    expect(() => run('before:package:finalize')).toThrow(
+      'unknown statement template "raed"',
+    );
+  });
+
+  it('fails packaging when the function also sets role', () => {
+    const { run } = setup({
+      f: { ...templateOnly, role: 'arn:aws:iam::111111111111:role/r' },
+    });
+    expect(() => run('before:package:finalize')).toThrow(
+      "both 'role' and 'iamRoleStatementsTemplate'",
+    );
+  });
+
+  it('satisfies requirePerFunctionRoles and lets suppressGlobalRole drop the global role', () => {
+    const { run, template } = setup(
+      { f: templateOnly },
+      { requirePerFunctionRoles: true, suppressGlobalRole: true },
+    );
+    run('before:package:finalize');
+    expect(template.Resources).toHaveProperty('FIamRoleLambdaExecution');
+    expect(template.Resources).not.toHaveProperty('IamRoleLambdaExecution');
+  });
+
+  it('counts as having its own role in iam audit and iam status', () => {
+    const { run, log } = setup({ f: templateOnly }, {}, { strict: true });
+    run('iam:audit:audit');
+    run('iam:status:status');
+    expect(log()).toMatch(/With per-function roles:\s+1$/m);
+    expect(log()).toMatch(/With per-function role:\s+1$/m);
+  });
+
+  it('leaves a function with neither key on the global role', () => {
+    const plain = { handler: 'h.g' };
+    const { run, template, log } = setup(
+      { f: templateOnly, g: plain },
+      { suppressGlobalRole: true },
+      { strict: true },
+    );
+    run('before:package:finalize');
+    expect(template.Resources).not.toHaveProperty('GIamRoleLambdaExecution');
+    expect(template.Resources).toHaveProperty('IamRoleLambdaExecution');
+    expect(() => run('iam:audit:audit')).toThrow('1 function(s)');
+    run('iam:status:status');
+    expect(log()).toMatch(/Falling back to global role:\s+1$/m);
+
+    const required = setup({ g: plain }, { requirePerFunctionRoles: true });
+    expect(() => required.run('before:package:finalize')).toThrow(
+      'requirePerFunctionRoles is enabled',
+    );
   });
 });

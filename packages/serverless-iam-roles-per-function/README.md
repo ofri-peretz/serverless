@@ -32,7 +32,7 @@ Source-backed comparison (community is `serverless-iam-roles-per-function@3.2.0`
 | **`iamManagedPolicies` per function**                             | ❌                                                       | ✅                                                                            |
 | **`iamRoleStatementsTemplate` (share base policies)**             | ❌                                                       | ✅ Define once in `custom.…statementTemplates`, reference by name             |
 | **`suppressGlobalRole` (drop the broad fallback role)**           | ❌                                                       | ✅ Removes `IamRoleLambdaExecution` when every function has its own role      |
-| **`requirePerFunctionRoles` (fail-fast enforcement)**             | ❌                                                       | ✅ Aborts deploy if any function lacks `iamRoleStatements`                    |
+| **`requirePerFunctionRoles` (fail-fast enforcement)**             | ❌                                                       | ✅ Aborts deploy if any function lacks `iamRoleStatements` or a template      |
 | **Strict statement validation (Effect enum, Action format, Sid)** | ⚠️ Presence-only                                         | ✅ Effect must be `Allow`/`Deny`; Action `service:action`; Sid `[A-Za-z0-9]+` |
 | **`sls iam preview` (dry-run)**                                   | ❌                                                       | ✅ Lists per-function roles a deploy would create                             |
 | **`sls iam audit` (find functions on the global role)**           | ❌                                                       | ✅ Optional `--strict` mode for CI gates                                      |
@@ -59,7 +59,7 @@ custom:
   interlaceIamRolesPerFunction:
     defaultInherit: false # if true, all functions inherit provider.iam.role.statements
     suppressGlobalRole: true # drop the broad IamRoleLambdaExecution role
-    requirePerFunctionRoles: true # fail the deploy if any function is missing iamRoleStatements
+    requirePerFunctionRoles: true # fail the deploy if any function has neither iamRoleStatements nor a template
     statementTemplates:
       data-read:
         - Effect: Allow
@@ -176,7 +176,7 @@ sls iam preview
 
 # Audit: list functions falling back to the global role
 sls iam audit
-sls iam audit --strict     # exit non-zero if any function lacks iamRoleStatements
+sls iam audit --strict     # exit non-zero if any function has neither iamRoleStatements nor a template
 
 # Validate every iamRoleStatements block against the strict grammar
 sls iam validate
@@ -194,29 +194,29 @@ sls iam status
 
 ### `custom.interlaceIamRolesPerFunction`
 
-| Key                            | Type                                   | Default | Description                                                                                                                                            |
-| ------------------------------ | -------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `defaultInherit`               | `boolean`                              | `false` | If `true`, every function with `iamRoleStatements` also includes `provider.iam.role.statements`. Per-function override via `iamRoleStatementsInherit`. |
-| `iamGlobalPermissionsBoundary` | `string \| Fn::Sub \| Fn::ImportValue` | —       | Permissions boundary applied to the global role _and_ any per-function role that doesn't set its own.                                                  |
-| `suppressGlobalRole`           | `boolean`                              | `false` | Remove the broad `IamRoleLambdaExecution` role from the template — only safe when **every** function has its own role.                                 |
-| `requirePerFunctionRoles`      | `boolean`                              | `false` | Fail the deploy if any function is missing `iamRoleStatements`. Set `iamRoleStatements: []` on intentionally-empty functions.                          |
-| `statementTemplates`           | `Record<string, IamStatement[]>`       | `{}`    | Named base policies referenced by `iamRoleStatementsTemplate`.                                                                                         |
+| Key                            | Type                                   | Default | Description                                                                                                                                                    |
+| ------------------------------ | -------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `defaultInherit`               | `boolean`                              | `false` | If `true`, every function with its own role also includes `provider.iam.role.statements`. Per-function override via `iamRoleStatementsInherit`.                |
+| `iamGlobalPermissionsBoundary` | `string \| Fn::Sub \| Fn::ImportValue` | —       | Permissions boundary applied to the global role _and_ any per-function role that doesn't set its own.                                                          |
+| `suppressGlobalRole`           | `boolean`                              | `false` | Remove the broad `IamRoleLambdaExecution` role from the template — only safe when **every** function has its own role.                                         |
+| `requirePerFunctionRoles`      | `boolean`                              | `false` | Fail the deploy if any function has neither `iamRoleStatements` nor `iamRoleStatementsTemplate`. Set `iamRoleStatements: []` on intentionally-empty functions. |
+| `statementTemplates`           | `Record<string, IamStatement[]>`       | `{}`    | Named base policies referenced by `iamRoleStatementsTemplate`.                                                                                                 |
 
 ### Per-function (under `functions.<name>`)
 
-| Key                         | Type                                   | Description                                                                                                                             |
-| --------------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `iamRoleStatements`         | `IamStatement[]`                       | Per-function policy statements. Triggers per-function role creation.                                                                    |
-| `iamRoleStatementsInherit`  | `boolean`                              | Override `defaultInherit` for this function.                                                                                            |
-| `iamRoleStatementsName`     | `string`                               | Custom role name (max 64 chars; will be truncated by stripping the `Lambda` suffix if needed).                                          |
-| `iamRoleStatementsTemplate` | `string`                               | Name of a template defined under `custom.…statementTemplates`.                                                                          |
-| `iamPermissionsBoundary`    | `string \| Fn::Sub \| Fn::ImportValue` | Permissions boundary for this function's role only.                                                                                     |
-| `iamManagedPolicies`        | `string[]`                             | List of managed-policy ARNs to attach to the function's role. AWS-managed VPC policy is auto-attached when the function has VPC config. |
+| Key                         | Type                                   | Description                                                                                                                                                                   |
+| --------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `iamRoleStatements`         | `IamStatement[]`                       | Per-function policy statements. Triggers per-function role creation.                                                                                                          |
+| `iamRoleStatementsInherit`  | `boolean`                              | Override `defaultInherit` for this function.                                                                                                                                  |
+| `iamRoleStatementsName`     | `string`                               | Custom role name (max 64 chars; will be truncated by stripping the `Lambda` suffix if needed).                                                                                |
+| `iamRoleStatementsTemplate` | `string`                               | Name of a template defined under `custom.…statementTemplates`. Also triggers per-function role creation, with or without `iamRoleStatements`. Mutually exclusive with `role`. |
+| `iamPermissionsBoundary`    | `string \| Fn::Sub \| Fn::ImportValue` | Permissions boundary for this function's role only.                                                                                                                           |
+| `iamManagedPolicies`        | `string[]`                             | List of managed-policy ARNs to attach to the function's role. AWS-managed VPC policy is auto-attached when the function has VPC config.                                       |
 
 ## How it works
 
 1. **`before:package:finalize`** — runs after Serverless compiles the CloudFormation template.
-2. For each function with `iamRoleStatements`, clone the global role into a new resource named `<NormalizedFunctionName>IamRoleLambdaExecution`.
+2. For each function with `iamRoleStatements` or `iamRoleStatementsTemplate`, clone the global role into a new resource named `<NormalizedFunctionName>IamRoleLambdaExecution`.
 3. Replace its `Policies[0].PolicyDocument.Statement` with `[log, auto-perms, inherited?, template, function-specific]`.
 4. Update the `AWS::Lambda::Function` resource's `Role.Fn::GetAtt[0]` and `DependsOn` to point at the new role.
 5. Update any `AWS::Lambda::EventSourceMapping` resources to depend on the new role.
