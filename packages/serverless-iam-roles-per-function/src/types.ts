@@ -37,7 +37,8 @@ export interface InterlaceIamConfig {
   suppressGlobalRole?: boolean;
 
   /**
-   * If true, fail packaging when ANY function lacks `iamRoleStatements`.
+   * If true, fail packaging when ANY function has neither `iamRoleStatements` nor
+   * `iamRoleStatementsTemplate`.
    * Useful as a guardrail in security-conscious teams that want to enforce
    * least-privilege per function.
    *
@@ -69,7 +70,7 @@ export interface InterlaceIamConfig {
  * via the schema in `src/index.ts`.
  */
 export interface InterlaceFunctionIamConfig {
-  /** Per-function IAM policy statements (required to trigger per-function role generation). */
+  /** Per-function IAM policy statements (this or `iamRoleStatementsTemplate` gives the function its own role). */
   iamRoleStatements?: IamStatement[];
 
   /**
@@ -96,6 +97,7 @@ export interface InterlaceFunctionIamConfig {
    * Reference a named template defined in `custom.interlaceIamRolesPerFunction.statementTemplates`.
    * Statements from the template are appended BEFORE `iamRoleStatements`
    * (so function-level statements can extend or shadow template entries).
+   * Gives the function its own role, with or without `iamRoleStatements`.
    */
   iamRoleStatementsTemplate?: string;
 }

@@ -1,6 +1,5 @@
 import type {
   AwsProvider,
-  CompiledCloudFormationTemplate,
   IamRoleProperties,
   IamStatement,
   ServerlessFunctionConfig,
@@ -15,7 +14,7 @@ import { buildDlqStatement } from './statements/dlq.js';
 import { buildEventBridgeStatements } from './statements/eventbridge.js';
 import { buildS3Statements } from './statements/s3.js';
 import { VPC_MANAGED_POLICY_ARN } from './statements/vpc.js';
-import { getProviderStatements } from './settings.js';
+import { getProviderStatements, ownRoleKey } from './settings.js';
 
 const ANNOTATION_KEY = 'Metadata' as const;
 
@@ -29,9 +28,9 @@ export interface BuildContext {
  * Result of role-building — what `index.ts` and the `preview` command consume.
  */
 export interface BuildResult {
-  /** Function name → resolved role logical ID. Functions without iamRoleStatements absent. */
+  /** Function name → resolved role logical ID. Functions on the global role absent. */
   functionToRoleMap: Map<string, string>;
-  /** Functions skipped (no iamRoleStatements set). */
+  /** Functions skipped (neither iamRoleStatements nor a template set). */
   skippedFunctions: string[];
   /** Whether the global role was suppressed (because suppressGlobalRole + every function has its own role). */
   globalRoleSuppressed: boolean;
@@ -42,7 +41,6 @@ export function applyPerFunctionRoles(ctx: BuildContext): BuildResult {
   const functions = serverless.service.getAllFunctions();
   const functionToRoleMap = new Map<string, string>();
   const skipped: string[] = [];
-  const fnsWithStatements = new Set<string>();
 
   if (settings.global.requirePerFunctionRoles) {
     enforceRequiredRoles(serverless);
@@ -50,16 +48,16 @@ export function applyPerFunctionRoles(ctx: BuildContext): BuildResult {
 
   for (const fnName of functions) {
     const fn = serverless.service.getFunction(fnName);
-    if (!fn.iamRoleStatements) {
+    const key = ownRoleKey(fn);
+    if (!key) {
       skipped.push(fnName);
       continue;
     }
     if (fn.role) {
       throw new Error(
-        `Function "${fnName}" has both 'role' and 'iamRoleStatements'. Pick one — they're mutually exclusive.`,
+        `Function "${fnName}" has both 'role' and '${key}'. Pick one — they're mutually exclusive.`,
       );
     }
-    fnsWithStatements.add(fnName);
     buildAndInsertRoleForFunction(ctx, fnName, fn, functionToRoleMap);
   }
 
@@ -69,7 +67,7 @@ export function applyPerFunctionRoles(ctx: BuildContext): BuildResult {
   const globalRoleSuppressed = maybeSuppressGlobalRole(
     serverless,
     settings,
-    fnsWithStatements,
+    functionToRoleMap,
   );
 
   return { functionToRoleMap, skippedFunctions: skipped, globalRoleSuppressed };
@@ -78,10 +76,10 @@ export function applyPerFunctionRoles(ctx: BuildContext): BuildResult {
 function enforceRequiredRoles(serverless: ServerlessInstance): void {
   const missing = serverless.service
     .getAllFunctions()
-    .filter((name) => !serverless.service.getFunction(name).iamRoleStatements);
+    .filter((name) => !ownRoleKey(serverless.service.getFunction(name)));
   if (missing.length > 0) {
     throw new Error(
-      `requirePerFunctionRoles is enabled but the following functions have no iamRoleStatements: ${missing.join(
+      `requirePerFunctionRoles is enabled but the following functions have no iamRoleStatements or iamRoleStatementsTemplate: ${missing.join(
         ', ',
       )}. Add 'iamRoleStatements: []' for explicitly-empty roles, or set requirePerFunctionRoles: false.`,
     );
@@ -118,13 +116,7 @@ function buildAndInsertRoleForFunction(
     provider.naming.getNormalizedFunctionName(fnName) + globalRoleLogicalId;
   template.Resources[roleLogicalId] = roleResource;
 
-  rewriteFunctionRoleRef(
-    template,
-    provider,
-    fnName,
-    roleLogicalId,
-    globalRoleLogicalId,
-  );
+  rewriteFunctionRoleRef(ctx, fnName, roleLogicalId, globalRoleLogicalId);
   functionToRoleMap.set(fnName, roleLogicalId);
 }
 
@@ -255,12 +247,12 @@ function setRoleName(
 }
 
 function rewriteFunctionRoleRef(
-  template: CompiledCloudFormationTemplate,
-  provider: AwsProvider,
+  { serverless, provider }: BuildContext,
   fnName: string,
   newRoleLogicalId: string,
   globalRoleLogicalId: string,
 ): void {
+  const template = serverless.service.provider.compiledCloudFormationTemplate;
   const fnLogicalId = provider.naming.getLambdaLogicalId(fnName);
   const fnResource = template.Resources[fnLogicalId];
   if (!fnResource || !fnResource.Properties) {
@@ -277,7 +269,7 @@ function rewriteFunctionRoleRef(
         `default Role shape. ` +
         `Common causes: ` +
         `(1) \`provider.role\` set to a literal ARN — remove \`iamRoleStatements\` ` +
-        `from this function and set \`role: <arn>\` on the function instead. ` +
+        `and \`iamRoleStatementsTemplate\` from this function and set \`role: <arn>\` on the function instead. ` +
         `(2) \`customRole: true\` — same workaround. ` +
         `(3) An esbuild/webpack plugin that rewrites function resources before ours runs — ` +
         `re-order \`plugins:\` so this plugin is listed AFTER the rewriter.`,
@@ -357,14 +349,14 @@ function applyGlobalPermissionsBoundary(
 function maybeSuppressGlobalRole(
   serverless: ServerlessInstance,
   settings: ResolvedSettings,
-  fnsWithStatements: Set<string>,
+  functionToRoleMap: Map<string, string>,
 ): boolean {
   if (!settings.global.suppressGlobalRole) return false;
   const allFunctions = serverless.service.getAllFunctions();
   // Only safe to drop the global role if EVERY function has a per-function role.
-  // Otherwise functions without iamRoleStatements would lose their role reference.
+  // Otherwise functions on the global role would lose their role reference.
   if (allFunctions.length === 0) return false;
-  if (allFunctions.some((name) => !fnsWithStatements.has(name))) return false;
+  if (allFunctions.some((name) => !functionToRoleMap.has(name))) return false;
 
   const template = serverless.service.provider.compiledCloudFormationTemplate;
   const globalRoleId = serverless.providers.aws.naming.getRoleLogicalId();

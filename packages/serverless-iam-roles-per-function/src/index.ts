@@ -56,7 +56,7 @@ import { applyPerFunctionRoles } from './role-builder.js';
 import { runPreview } from './commands/preview.js';
 import { runAudit } from './commands/audit.js';
 import { runValidate } from './commands/validate.js';
-import { resolveSettings } from './settings.js';
+import { ownRoleKey, resolveSettings } from './settings.js';
 
 const PLUGIN_NAME = '@interlace/serverless-iam-roles-per-function';
 const PROVIDER_AWS = 'aws';
@@ -95,7 +95,7 @@ class InterlaceIamRolesPlugin implements ServerlessPlugin {
             options: {
               strict: {
                 usage:
-                  'Exit non-zero when any function lacks iamRoleStatements',
+                  'Exit non-zero when any function falls back to the global role',
                 type: 'boolean',
               },
             },
@@ -178,7 +178,7 @@ class InterlaceIamRolesPlugin implements ServerlessPlugin {
     if (strict && findings.some((f) => f.severity === 'error')) {
       const ErrorClass = this.serverless.classes?.Error ?? Error;
       throw new ErrorClass(
-        `iam audit --strict: ${findings.length} function(s) without iamRoleStatements.`,
+        `iam audit --strict: ${findings.length} function(s) without iamRoleStatements or iamRoleStatementsTemplate.`,
       );
     }
   }
@@ -205,8 +205,8 @@ class InterlaceIamRolesPlugin implements ServerlessPlugin {
 
   private runStatusCommand(): void {
     const all = this.serverless.service.getAllFunctions();
-    const withRoles = all.filter(
-      (n) => this.serverless.service.getFunction(n).iamRoleStatements,
+    const withRoles = all.filter((n) =>
+      ownRoleKey(this.serverless.service.getFunction(n)),
     );
     this.log('--- IAM Roles Per Function — Status ---');
     this.log(`  Functions:                   ${all.length}`);
