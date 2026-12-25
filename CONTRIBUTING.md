@@ -50,6 +50,18 @@ fix(serverless-devkit): resolve type export issue
 docs(monorepo): update contributing guide
 ```
 
+**Every commit message also needs a `Verified-by:` line** that says how you checked the change. The
+required check `hookset / provedone receipts` rejects a commit without one:
+
+```
+fix(serverless-devkit): resolve type export issue
+
+Verified-by: npm test -> exit 0
+```
+
+If no check applies, say why: `Verified-by: none (<why no check applies>)`. To add the line to your
+last commit, run `git commit --amend`; for older ones, `git rebase -i main` and `reword`.
+
 ## Pull Request Process
 
 1. Create a feature branch from `main`
