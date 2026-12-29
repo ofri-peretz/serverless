@@ -1,5 +1,15 @@
 # @interlace/serverless-api-gateway-caching
 
+## 1.0.3
+
+### Patch Changes
+
+- [#146](https://github.com/ofri-peretz/serverless/pull/146) [`aa1c2ea`](https://github.com/ofri-peretz/serverless/commit/aa1c2ead5a3bb5cff1cefeaee969335339c1c075) Thanks [@ofri-peretz](https://github.com/ofri-peretz)! - A service on a shared gateway now gets its cache settings on deploy. Before, setting `restApiId` without a REST API in the service's own template logged `No REST API found` and cached nothing.
+
+  Before you upgrade, check that every service that does not own its gateway sets `sharedApiGateway: true`. Without it, a deploy now changes the cache settings of the whole stage, which other services use too.
+
+- [#145](https://github.com/ofri-peretz/serverless/pull/145) [`c53be1b`](https://github.com/ofri-peretz/serverless/commit/c53be1bb09994ba5e2d2a7ba5d42548f21d11e11) Thanks [@ofri-peretz](https://github.com/ofri-peretz)! - With `sharedApiGateway: true`, `sls remove` and `sls caching disable` no longer turn off caching on the shared stage. Before, removing one service disabled the cache for every service on that gateway.
+
 ## 1.0.2
 
 ### Patch Changes
