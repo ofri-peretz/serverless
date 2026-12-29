@@ -1,5 +1,13 @@
 # @interlace/serverless-iam-roles-per-function
 
+## 1.0.3
+
+### Patch Changes
+
+- [#153](https://github.com/ofri-peretz/serverless/pull/153) [`2bee330`](https://github.com/ofri-peretz/serverless/commit/2bee330ec9917d14211e3bd13cdad58f35851fc5) Thanks [@ofri-peretz](https://github.com/ofri-peretz)! - A function with only `iamRoleStatementsTemplate` now gets its own role with the template's statements. Before, it stayed on the global role and the template was ignored without a message. `requirePerFunctionRoles`, `suppressGlobalRole`, `iam audit` and `iam status` now count it as having its own role.
+
+  Packaging now fails when such a function names an unknown template, or also sets `role`. It also fails when the service uses an existing role (`provider.iam.role` or `provider.role` set to an ARN): remove `iamRoleStatementsTemplate` from the function there. After you upgrade, a function that relied on the global role's permissions has only its own role: run `sls iam preview` to see which functions change.
+
 ## 1.0.2
 
 ### Patch Changes
