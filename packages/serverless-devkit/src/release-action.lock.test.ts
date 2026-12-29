@@ -30,3 +30,14 @@ it('changesets/action major matches the Changesets CLI major', () => {
 
   expect(actionMajor).toBe(cliMajor - 1);
 });
+
+it('the version commit carries the Verified-by line the commit-msg hook requires', () => {
+  const workflow = readFileSync(
+    join(ROOT, '.github/workflows/release.yml'),
+    'utf8',
+  );
+  // Without it provedone rejected the commit and every release from 2026-12-24 failed.
+  expect(workflow).toMatch(
+    /commit: \|-\n +chore\(release\): version packages\n\n +Verified-by: \S/,
+  );
+});
